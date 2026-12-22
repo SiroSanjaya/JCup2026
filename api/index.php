@@ -9,7 +9,7 @@ session_set_cookie_params([
     'path' => '/',
     'secure' => $isHttps,
     'httponly' => true,
-    'samesite' => 'Lax',
+    'samesite' => 'Strict',
 ]);
 session_start();
 
