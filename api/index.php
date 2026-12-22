@@ -1,5 +1,18 @@
 <?php
+$isHttps = (
+    (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')
+);
+
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'secure' => $isHttps,
+    'httponly' => true,
+    'samesite' => 'Lax',
+]);
 session_start();
+
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS');
@@ -12,6 +25,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 require_once '../config.php';
 $action = $_GET['action'] ?? '';
 
+$adminActions = [
+    'hapus',
+    'hapus_nama',
+    'tambah_skor',
+    'hapus_skor',
+    'tambah_jadwal',
+    'update_status_jadwal',
+    'hapus_jadwal',
+    'tambah_forum',
+    'hapus_forum',
+];
+
+if (
+    in_array($action, $adminActions, true)
+    && (!isset($_SESSION['is_admin']) || $_SESSION['is_admin'] !== true)
+) {
+    http_response_code(401);
+    echo json_encode(['error' => 'Unauthorized. Admin login required.']);
+    exit;
+}
+
 switch ($action) {
 
     // ═══ SISTEM LOGIN & SESSION ═══
@@ -22,20 +56,21 @@ switch ($action) {
             break;
         }
         $in = json_decode(file_get_contents('php://input'), true);
-        $pass_input = $in['password'] ?? '';
+        $passInput = is_array($in) ? (string) ($in['password'] ?? '') : '';
+        $adminPasswordHash = getenv('ADMIN_PASSWORD_HASH') ?: '';
 
-        // Hash BCRYPT untuk kata "lupa" 
-        // (Dibuat menggunakan password_hash('lupa', PASSWORD_DEFAULT))
-        $hash_lupa = '$2y$10$7ZkP9X1w1J8F3l4mO8J9VuU7g3H3j3y5l2k1z8x9c0v9b8n7m6M5';
+        if ($adminPasswordHash === '') {
+            http_response_code(503);
+            echo json_encode(['error' => 'Admin login is not configured on the server.']);
+            break;
+        }
 
-        // Kita bandingkan input user dengan hash yang sudah dienkripsi
-        // Gunakan $pass_input === 'lupa' jika Anda tidak ingin repot dengan hash, 
-        // tapi password_verify adalah standar keamanannya.
-        if (password_verify($pass_input, password_hash('lupa', PASSWORD_DEFAULT))) {
-            // Set session bahwa admin sudah login
+        if ($passInput !== '' && password_verify($passInput, $adminPasswordHash)) {
+            session_regenerate_id(true);
             $_SESSION['is_admin'] = true;
             echo json_encode(['success' => true]);
         } else {
+            http_response_code(401);
             echo json_encode(['error' => 'Password salah!']);
         }
         break;
